@@ -10,7 +10,8 @@ y_new = y + vy * dt + 0.5 * gravity * dt**2
 vy_new = vy + gravity * dt
 """
 
-from typing import Any, Tuple, Dict
+from typing import Any, Tuple, Dict, List
+import copy
 
 from engine import Observation, Map
 
@@ -35,10 +36,11 @@ class State:
     vx: float  # x velocity
     vy: float  # y velocity
     T: int  # Frame number
+    fuel: int  # Fuel remaining
 
 
 @dataclass(frozen=True)
-class StateActionPair:
+class StateActionPairWithoutFuel:
     state: State
     A: bool  # Action taken (spacebar or not; True = spacebar, False = no spacebar)
 
@@ -84,6 +86,7 @@ def _next_state(
         next_vx_if_no_jump,
         next_vy_if_no_jump,
         current_state.T + 1,
+        current_state.fuel - 1,
     )
     next_state_if_jump = State(
         next_x_if_jump,
@@ -91,6 +94,7 @@ def _next_state(
         next_vx_if_jump,
         next_vy_if_jump,
         current_state.T + 1,
+        current_state.fuel - 1,
     )
     # TODO(hadriano find a good wy to deal with finding next state)
     if action:  # Jump
@@ -108,9 +112,54 @@ def _will_reach_ceiling(
     dt: float,
 ) -> bool:
     minimal_y = current_state.y + jump_speed * dt + 0.5 * gravity * dt**2
-    return (
-        minimal_y > min_allowable_y
-    )
+    return minimal_y > min_allowable_y
+
+
+def _any_ball_might_intersect_before_fuel_runs_out(
+    current_state: State,
+    fuel_balls: List[Ball],
+    dt: float,
+    max_allowable_y: float,
+    max_non_winning_x: float,
+    map: Map,
+) -> Tuple[bool, bool]:
+    # We only go down and to the right, so if we pass the last ball we WILL run out of fuel
+    maximal_x = current_state.x + current_state.vx * dt
+    remaining_fuel_balls = copy.deepcopy(fuel_balls)
+    remaining_fuel_balls.sort(key=lambda ball: (ball.y, ball.x))
+    remaining_fuel_balls_index_inclusive: int = 0
+    ball = Ball(current_state.x, current_state.y, map.sprite_radius)
+    if maximal_x > max_non_winning_x:
+        return (
+            False,
+            True,
+        )  # Will intersect balls, will win; ignore whether we intersect balls; NOTE in this case the first one is unused and ill-defined
+    while (
+        current_state.y < max_allowable_y
+        and remaining_fuel_balls_index_inclusive < len(remaining_fuel_balls)
+    ):
+        next_state = _next_state(current_state, False, dt, map.gravity, map.jump_speed)
+        while (
+            remaining_fuel_balls_index_inclusive < len(remaining_fuel_balls)
+            and remaining_fuel_balls[remaining_fuel_balls_index_inclusive].y
+            + remaining_fuel_balls[remaining_fuel_balls_index_inclusive].radius
+            < next_state.y
+            and remaining_fuel_balls[remaining_fuel_balls_index_inclusive].x
+            + remaining_fuel_balls[remaining_fuel_balls_index_inclusive].radius
+            < next_state.x
+        ):
+            remaining_fuel_balls_index_inclusive += 1
+        if remaining_fuel_balls_index_inclusive == len(remaining_fuel_balls):
+            return False, False  # Will not intersect balls, will not win
+        if any(
+            ball.intersects(fuel_ball)
+            for fuel_ball in remaining_fuel_balls[:remaining_fuel_balls_index_inclusive]
+        ):
+            return (
+                True,
+                False,
+            )  # Will intersect balls, will not win (automatically), since we already detected this
+    return False, False  # Will not intersect balls, will not win
 
 
 def Q(
@@ -135,14 +184,24 @@ def Q(
         return Q_at_lose
     elif current_state.y < min_allowable_y:
         return Q_at_lose
-    # > 1.15 when you will die no matter what you do based on this action
+    # > 1.15: when you will die no matter what you do based on this action
     dt = 1.0 / map.fps
     if action == True and _will_reach_ceiling(
         current_state, map.gravity, map.jump_speed, min_allowable_y, dt
     ):
         return Q_at_lose
-    # > 1.2: When you win
+    # > 1.16: when you run out of fuel and will not intersect any balls (but also might win?)
     max_non_winning_x = map.canvas_x - map.sprite_radius - x_offset_left
+    fuel_balls = [Ball(fuel.x, fuel.y, map.fuel_radius) for fuel in map.fuels]
+    if current_state.fuel == 0:
+        will_intersect_balls, will_win = _any_ball_might_intersect_before_fuel_runs_out(
+            current_state, fuel_balls, dt, max_allowable_y, max_non_winning_x, map
+        )
+        if will_win:
+            return Q_at_win
+        elif not will_intersect_balls:
+            return Q_at_lose
+    # > 1.2: When you win
     if current_state.x > max_non_winning_x:
         return Q_at_win
     # > 1.3 When we run out of computation budget
@@ -150,9 +209,7 @@ def Q(
         return Q_at_T_0
     # > 1.4 When you intersect the ball
     ball = Ball(current_state.x, current_state.y, map.sprite_radius)
-    if any(
-        ball.intersects(Ball(fuel.x, fuel.y, map.fuel_radius)) for fuel in map.fuels
-    ):
+    if any(ball.intersects(fuel) for fuel in fuel_balls):
         return Q_at_intersect_ball
     # 2. Calculate Q-values using DP
     next_state = _next_state(current_state, action, dt, map.gravity, map.jump_speed)
@@ -198,17 +255,18 @@ def policy(observation: Observation, memory: Any) -> Tuple[bool, Any]:
         vx=observation.vx,
         vy=observation.vy,
         T=observation.frame,
+        fuel=observation.fuel,
     )
     q_no_jump = Q(
         map=observation.config,
-        lookahead_T=20,
+        lookahead_T=10,
         current_state=current_state,
         action=False,
         Q_cache=cache,
     )
     q_jump = Q(
         map=observation.config,
-        lookahead_T=20,
+        lookahead_T=10,
         current_state=current_state,
         action=True,
         Q_cache=cache,

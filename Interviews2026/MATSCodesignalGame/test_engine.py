@@ -45,7 +45,7 @@ class EngineTests(unittest.TestCase):
         self.assertTrue(state.jumped)
         self.assertEqual(state.fuel, 1)
         self.assertAlmostEqual(state.vy, -150 + 200 / 60)
-        self.assertAlmostEqual(state.y, 300 - 150 / 60 + 100 / 60 ** 2)
+        self.assertAlmostEqual(state.y, 300 - 150 / 60 + 100 / 60**2)
         state = engine.step(True)
         self.assertEqual(state.fuel, 0)
         self.assertAlmostEqual(state.vy, -150 + 200 / 60)
@@ -55,8 +55,9 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(Engine(c).step(True), Engine(c).step(False))
 
     def test_pickup_once_and_only_available_after_movement(self):
-        engine = Engine(replace(TEST_MAP, initial_fuel=0, gravity=0,
-                                fuels=(Pickup(45, 300),)))
+        engine = Engine(
+            replace(TEST_MAP, initial_fuel=0, gravity=0, fuels=(Pickup(45, 300),))
+        )
         state = engine.step(True)
         self.assertFalse(state.jumped)
         self.assertEqual(state.fuel, 1)
@@ -65,20 +66,40 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(engine.step(True).fuel, 0)
 
     def test_fast_motion_cannot_skip_a_pickup(self):
-        engine = Engine(replace(TEST_MAP, speed=30000, gravity=0, initial_fuel=0,
-                                fuels=(Pickup(200, 300), Pickup(400, 300))))
+        engine = Engine(
+            replace(
+                TEST_MAP,
+                speed=30000,
+                gravity=0,
+                initial_fuel=0,
+                fuels=(Pickup(200, 300), Pickup(400, 300)),
+            )
+        )
         state = engine.step(False)
         self.assertEqual(state.fuel, 2)
         self.assertEqual(state.fuels, ())
 
     def test_curved_sweep_at_low_frame_rate(self):
-        c = replace(TEST_MAP, fps=1, gravity=800, start_vy=-400,
-                    initial_fuel=0, fuels=(Pickup(90, 200),))
+        c = replace(
+            TEST_MAP,
+            fps=1,
+            gravity=800,
+            start_vy=-400,
+            initial_fuel=0,
+            fuels=(Pickup(90, 200),),
+        )
         self.assertEqual(Engine(c).step(False).fuel, 1)
 
     def test_floor_collision_stops_before_later_pickups(self):
-        c = replace(TEST_MAP, start_y=580, start_vy=1000, speed=60000, gravity=0,
-                    initial_fuel=0, fuels=(Pickup(800, 580),))
+        c = replace(
+            TEST_MAP,
+            start_y=580,
+            start_vy=1000,
+            speed=60000,
+            gravity=0,
+            initial_fuel=0,
+            fuels=(Pickup(800, 580),),
+        )
         state = Engine(c).step(False)
         self.assertEqual(state.status, "crashed")
         self.assertAlmostEqual(state.y, 588)
@@ -87,21 +108,29 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(state.fuel, 0)
 
     def test_ceiling_contact_even_if_frame_endpoint_would_be_inside(self):
-        state = Engine(replace(TEST_MAP, start_y=13, start_vy=-200, gravity=20000)).step(False)
+        state = Engine(
+            replace(TEST_MAP, start_y=13, start_vy=-200, gravity=20000)
+        ).step(False)
         self.assertEqual(state.status, "crashed")
         self.assertAlmostEqual(state.y, 12)
         self.assertAlmostEqual(state.time, 0.01)
 
     def test_earliest_finish_beats_later_wall(self):
-        state = Engine(replace(TEST_MAP, start_x=980, start_y=570, start_vy=1000,
-                               speed=1000, gravity=0)).step(False)
+        state = Engine(
+            replace(
+                TEST_MAP, start_x=980, start_y=570, start_vy=1000, speed=1000, gravity=0
+            )
+        ).step(False)
         self.assertEqual(state.status, "won")
         self.assertAlmostEqual(state.x, 988)
         self.assertAlmostEqual(state.y, 578)
 
     def test_simultaneous_finish_and_wall_is_a_crash(self):
-        state = Engine(replace(TEST_MAP, start_x=980, start_y=580, start_vy=1000,
-                               speed=1000, gravity=0)).step(False)
+        state = Engine(
+            replace(
+                TEST_MAP, start_x=980, start_y=580, start_vy=1000, speed=1000, gravity=0
+            )
+        ).step(False)
         self.assertEqual(state.status, "crashed")
 
     def test_terminal_state_is_frozen_and_reset_restores_map(self):
@@ -143,11 +172,18 @@ class MapAndRunnerTests(unittest.TestCase):
             self.assertEqual(len(json.loads(Path(path).read_text())["fuels"]), 10)
 
     def test_bad_map_values(self):
-        for kwargs in ({"fps": 0}, {"speed": 0}, {"gravity": -1},
-                       {"initial_fuel": -1}, {"initial_fuel": 1.5},
-                       {"gravity": float("nan")}, {"start_x": 2000},
-                       {"start_y": 12}, {"canvas_x": True},
-                       {"fuels": (Pickup(0, 300),)}):
+        for kwargs in (
+            {"fps": 0},
+            {"speed": 0},
+            {"gravity": -1},
+            {"initial_fuel": -1},
+            {"initial_fuel": 1.5},
+            {"gravity": float("nan")},
+            {"start_x": 2000},
+            {"start_y": 12},
+            {"canvas_x": True},
+            {"fuels": (Pickup(0, 300),)},
+        ):
             with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
                 replace(TEST_MAP, **kwargs)
 

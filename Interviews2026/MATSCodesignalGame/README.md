@@ -30,6 +30,13 @@ shows your path, remaining pickups, fuel, time, and velocity. A completed run st
 visible until restart or quit. Restart also clears policy memory. After editing
 `policy.py`, relaunch the process to load the changes.
 
+Each successful jump prints a `[jump]` line to the terminal in manual, policy,
+and headless modes. It includes the frame, simulation time, position, horizontal
+velocity, and the vertical velocity and fuel before/after applying the jump.
+These values describe the instant of the jump, before movement or fuel pickups
+for that frame. Rejected jumps without fuel produce no jump log. Logs go to
+stderr, so the headless JSON summary on stdout can still be captured separately.
+
 Headless mode works with plain `python3`, without installing Pygame. Real-time
 playback is the MVP's way to watch a run; video export is not implemented.
 

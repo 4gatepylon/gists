@@ -35,10 +35,21 @@ class Map:
         for name in ("canvas_x", "canvas_y", "initial_fuel", "fps"):
             value = getattr(self, name)
             if type(value) is not int or value < (0 if name == "initial_fuel" else 1):
-                raise ValueError("{} must be an integer >= {}".format(
-                    name, 0 if name == "initial_fuel" else 1))
-        for name in ("start_x", "start_y", "start_vy", "speed", "gravity",
-                     "jump_speed", "sprite_radius", "fuel_radius"):
+                raise ValueError(
+                    "{} must be an integer >= {}".format(
+                        name, 0 if name == "initial_fuel" else 1
+                    )
+                )
+        for name in (
+            "start_x",
+            "start_y",
+            "start_vy",
+            "speed",
+            "gravity",
+            "jump_speed",
+            "sprite_radius",
+            "fuel_radius",
+        ):
             value = getattr(self, name)
             if type(value) not in (int, float) or not math.isfinite(value):
                 raise ValueError("{} must be a finite number".format(name))
@@ -48,19 +59,25 @@ class Map:
         if self.gravity < 0:
             raise ValueError("gravity must be nonnegative")
         r = self.sprite_radius
-        if not (r <= self.start_x < self.canvas_x - r and
-                r < self.start_y < self.canvas_y - r):
+        if not (
+            r <= self.start_x < self.canvas_x - r
+            and r < self.start_y < self.canvas_y - r
+        ):
             raise ValueError("start position must fit inside the canvas")
         if type(self.fuels) is not tuple:
             raise ValueError("fuels must be a tuple of Pickup objects")
         for fuel in self.fuels:
             if not isinstance(fuel, Pickup):
                 raise ValueError("each fuel must be a Pickup")
-            if any(type(v) not in (int, float) or not math.isfinite(v)
-                   for v in (fuel.x, fuel.y)):
+            if any(
+                type(v) not in (int, float) or not math.isfinite(v)
+                for v in (fuel.x, fuel.y)
+            ):
                 raise ValueError("fuel coordinates must be finite numbers")
-            if not (self.fuel_radius <= fuel.x <= self.canvas_x - self.fuel_radius
-                    and self.fuel_radius <= fuel.y <= self.canvas_y - self.fuel_radius):
+            if not (
+                self.fuel_radius <= fuel.x <= self.canvas_x - self.fuel_radius
+                and self.fuel_radius <= fuel.y <= self.canvas_y - self.fuel_radius
+            ):
                 raise ValueError("fuel pickups must fit inside the canvas")
 
     @classmethod
@@ -100,8 +117,9 @@ class Observation:
         return self.status != "running"
 
 
-def _boundary_time(y: float, vy: float, gravity: float,
-                   boundary: float, dt: float) -> Optional[float]:
+def _boundary_time(
+    y: float, vy: float, gravity: float, boundary: float, dt: float
+) -> Optional[float]:
     """Earliest contact with a horizontal boundary during this tick."""
     if gravity == 0:
         roots = ((boundary - y) / vy,) if vy else ()
@@ -117,15 +135,19 @@ def _boundary_time(y: float, vy: float, gravity: float,
     return min(candidates) if candidates else None
 
 
-def _touches(x0: float, y0: float, x1: float, y1: float,
-             pickup: Pickup, radius: float) -> bool:
+def _touches(
+    x0: float, y0: float, x1: float, y1: float, pickup: Pickup, radius: float
+) -> bool:
     """Swept circle pickup: test the whole movement segment, not just its end."""
     dx, dy = x1 - x0, y1 - y0
     length_squared = dx * dx + dy * dy
-    t = (((pickup.x - x0) * dx + (pickup.y - y0) * dy) / length_squared
-         if length_squared else 0.0)
+    t = (
+        ((pickup.x - x0) * dx + (pickup.y - y0) * dy) / length_squared
+        if length_squared
+        else 0.0
+    )
     t = max(0.0, min(1.0, t))
-    return (pickup.x - x0 - t * dx) ** 2 + (pickup.y - y0 - t * dy) ** 2 <= radius ** 2
+    return (pickup.x - x0 - t * dx) ** 2 + (pickup.y - y0 - t * dy) ** 2 <= radius**2
 
 
 class Engine:
@@ -137,8 +159,19 @@ class Engine:
 
     def reset(self) -> Observation:
         c = self.config
-        self._state = Observation(c.start_x, c.start_y, c.speed, c.start_vy,
-                                  c.initial_fuel, c.fuels, 0, 0.0, "running", False, c)
+        self._state = Observation(
+            c.start_x,
+            c.start_y,
+            c.speed,
+            c.start_vy,
+            c.initial_fuel,
+            c.fuels,
+            0,
+            0.0,
+            "running",
+            False,
+            c,
+        )
         return self._state
 
     def observe(self) -> Observation:
@@ -167,7 +200,7 @@ class Engine:
                 events.append((contact, 0, "crashed"))
         duration, _, status = min(events) if events else (dt, 2, "running")
         x = s.x + c.speed * duration
-        y = s.y + vy * duration + 0.5 * c.gravity * duration ** 2
+        y = s.y + vy * duration + 0.5 * c.gravity * duration**2
 
         # Short chord segments approximate the curved pickup sweep. Their maximum
         # deviation from the ballistic path is <= 1% of the collision radius.
@@ -179,13 +212,26 @@ class Engine:
             t = duration * i / segments
             new_x = s.x + c.speed * t
             new_y = s.y + vy * t + 0.5 * c.gravity * t * t
-            remaining = [p for p in remaining
-                         if not _touches(old_x, old_y, new_x, new_y, p, radius)]
+            remaining = [
+                p
+                for p in remaining
+                if not _touches(old_x, old_y, new_x, new_y, p, radius)
+            ]
             old_x, old_y = new_x, new_y
         fuel += len(s.fuels) - len(remaining)
-        self._state = Observation(x, y, c.speed, vy + c.gravity * duration,
-                                  fuel, tuple(remaining), s.frame + 1,
-                                  s.time + duration, status, jumped, c)
+        self._state = Observation(
+            x,
+            y,
+            c.speed,
+            vy + c.gravity * duration,
+            fuel,
+            tuple(remaining),
+            s.frame + 1,
+            s.time + duration,
+            status,
+            jumped,
+            c,
+        )
         return self._state
 
 
@@ -195,17 +241,26 @@ def generate_map(seed: int = 0, fuel_count: int = 4) -> Map:
         raise ValueError("fuel_count must be nonnegative")
     rng = random.Random(seed)
     c = Map()
-    fuels = tuple(Pickup(round(rng.uniform(100, c.canvas_x - 50), 2),
-                         round(rng.uniform(100, c.canvas_y - 100), 2))
-                  for _ in range(fuel_count))
+    fuels = tuple(
+        Pickup(
+            round(rng.uniform(100, c.canvas_x - 50), 2),
+            round(rng.uniform(100, c.canvas_y - 100), 2),
+        )
+        for _ in range(fuel_count)
+    )
     return Map(fuels=tuple(sorted(fuels, key=lambda p: p.x)))
 
 
 def summarize(observation: Observation) -> Dict[str, Any]:
-    return {"status": observation.status, "time": round(observation.time, 3),
-            "frames": observation.frame, "x": round(observation.x, 3),
-            "y": round(observation.y, 3), "fuel": observation.fuel,
-            "collected": len(observation.config.fuels) - len(observation.fuels)}
+    return {
+        "status": observation.status,
+        "time": round(observation.time, 3),
+        "frames": observation.frame,
+        "x": round(observation.x, 3),
+        "y": round(observation.y, 3),
+        "fuel": observation.fuel,
+        "collected": len(observation.config.fuels) - len(observation.fuels),
+    }
 
 
 if __name__ == "__main__":
