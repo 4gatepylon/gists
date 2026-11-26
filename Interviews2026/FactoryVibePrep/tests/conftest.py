@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
@@ -6,6 +8,23 @@ from sqlmodel import Session, SQLModel
 from app import seed
 from app.db import get_session, make_engine
 from app.main import app
+from app.scheduling import get_now
+
+
+class Clock:
+    """Frozen, settable replacement for app.scheduling.get_now."""
+
+    def __init__(self, now: datetime):
+        self.now = now
+
+    def __call__(self) -> datetime:
+        return self.now
+
+
+@pytest.fixture
+def clock():
+    # Thursday 2026-10-01 12:00 UTC.
+    return Clock(datetime(2026, 10, 1, 12, 0, tzinfo=timezone.utc))
 
 
 @pytest.fixture
@@ -24,8 +43,9 @@ def session(engine):
 
 
 @pytest.fixture
-def client(session):
+def client(session, clock):
     app.dependency_overrides[get_session] = lambda: session
+    app.dependency_overrides[get_now] = clock
     yield TestClient(app)
     app.dependency_overrides.clear()
 
